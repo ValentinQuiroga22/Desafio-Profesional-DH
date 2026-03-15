@@ -11,9 +11,7 @@ venv.bak/
 .ipynb_checkpoints
 
 # Large datasets
-calendar.csv
-listings.csv
-reviews.csv
+# (ahora subiéremos estos archivos utilizando Git LFS)
 
 # Python
 __pycache__/
