@@ -1,0 +1,335 @@
+================================================================================
+       GUÍA COMPLETA: LIMPIEZA Y TRANSFORMACIÓN DE DATOS EN PYTHON
+                     
+================================================================================
+
+Esta guía te servirá como checklist y workflow para cualquier proyecto de datos.
+Seguí estos pasos en orden y vas a evitar el 90% de los errores comunes.
+
+================================================================================
+FASE 0: ANTES DE TOCAR LOS DATOS
+================================================================================
+
+[ ] Entender el contexto del negocio
+    - ¿Qué problema estamos resolviendo?
+    - ¿Quién va a consumir este análisis?
+    - ¿Qué decisiones se van a tomar con estos datos?
+
+[ ] Documentar el origen de los datos
+    - ¿De dónde vienen? (API, base de datos, CSV, scraping)
+    - ¿Cada cuánto se actualizan?
+    - ¿Quién es responsable de la calidad de los datos fuente?
+
+[ ] Crear una copia de seguridad del dataset original
+    - NUNCA modifiques el archivo original
+    - Trabajá siempre sobre una copia
+
+================================================================================
+FASE 1: EXPLORACIÓN INICIAL (EDA - Exploratory Data Analysis)
+================================================================================
+
+PASO 1.1: Primer vistazo
+--------------------------
+    df.shape                    # Dimensiones (filas, columnas)
+    df.head(10)                 # Primeras 10 filas
+    df.tail(10)                 # Últimas 10 filas
+    df.sample(10)               # 10 filas aleatorias
+    df.columns.tolist()         # Lista de columnas
+    df.dtypes                   # Tipos de datos por columna
+
+PASO 1.2: Estadísticas descriptivas
+------------------------------------
+    df.describe()               # Estadísticas numéricas
+    df.describe(include='all')  # Incluye categóricas
+    df.info()                   # Tipos + nulos + memoria
+
+PASO 1.3: Análisis de valores únicos
+-------------------------------------
+    df['columna'].unique()      # Valores únicos
+    df['columna'].nunique()     # Cantidad de únicos
+    df['columna'].value_counts() # Frecuencia de cada valor
+
+    # Para TODAS las columnas categóricas:
+    for col in df.select_dtypes(include='object').columns:
+        print(f"{col}: {df[col].nunique()} valores únicos")
+
+================================================================================
+FASE 2: ANÁLISIS DE CALIDAD DE DATOS
+================================================================================
+
+PASO 2.1: Detectar valores nulos
+---------------------------------
+    # Cantidad de nulos por columna
+    df.isnull().sum()
+    
+    # Porcentaje de nulos por columna
+    (df.isnull().sum() / len(df) * 100).round(2)
+    
+    # Visualizar patrón de nulos (requiere missingno)
+    import missingno as msno
+    msno.matrix(df)
+
+REGLAS PARA DECIDIR QUÉ HACER CON NULOS:
+    
+    > 50% nulos     → Considerar ELIMINAR la columna (poca información útil)
+    20-50% nulos    → Analizar si el patrón de nulos tiene significado
+    < 20% nulos     → Imputar (rellenar) con métodos apropiados
+    0% nulos        → Perfecto, no hacer nada
+
+PASO 2.2: Detectar duplicados
+------------------------------
+    # Filas completamente duplicadas
+    df.duplicated().sum()
+    df[df.duplicated()]
+    
+    # Duplicados por columnas específicas (ej: mismo ID)
+    df.duplicated(subset=['id']).sum()
+    df[df.duplicated(subset=['id'], keep=False)]
+
+PASO 2.3: Detectar valores inconsistentes
+------------------------------------------
+    # Ejemplo: categorías mal escritas
+    df['ciudad'].value_counts()
+    # Si ves: "Buenos Aires", "buenos aires", "BUENOS AIRES" → inconsistencia
+
+    # Ejemplo: valores fuera de rango
+    df['edad'].describe()
+    # Si min=-5 o max=200 → error de datos
+
+================================================================================
+FASE 3: LIMPIEZA DE DATOS
+================================================================================
+
+PASO 3.1: Eliminar columnas irrelevantes
+-----------------------------------------
+    # Columnas que NO aportan al análisis
+    columnas_eliminar = ['url_imagen', 'timestamp_creacion', 'campo_interno']
+    df = df.drop(columns=columnas_eliminar, errors='ignore')
+
+    ¿CUÁNDO ELIMINAR UNA COLUMNA?
+    - Contiene solo URLs o identificadores internos
+    - Tiene > 80% de valores nulos
+    - Es redundante (duplica información de otra columna)
+    - No tiene relación con el análisis
+
+PASO 3.2: Eliminar filas problemáticas
+---------------------------------------
+    # Eliminar duplicados
+    df = df.drop_duplicates()
+    
+    # Eliminar por columnas específicas (mantener primer/último)
+    df = df.drop_duplicates(subset=['id'], keep='first')
+    
+    # Eliminar filas con nulos en columnas críticas
+    df = df.dropna(subset=['precio', 'fecha'])
+    
+    # Eliminar filas con valores imposibles
+    df = df[df['edad'] > 0]
+    df = df[df['precio'] > 0]
+
+    ¿CUÁNDO ELIMINAR FILAS vs IMPUTAR?
+    - ELIMINAR si: la columna es crítica para el análisis
+    - IMPUTAR si: la columna es secundaria y podemos estimar un valor
+
+PASO 3.3: Tratar valores nulos - IMPUTACIÓN
+--------------------------------------------
+    # Opción 1: Rellenar con valor constante
+    df['columna'].fillna(0, inplace=True)
+    df['columna'].fillna('Desconocido', inplace=True)
+    
+    # Opción 2: Rellenar con estadístico
+    df['columna'].fillna(df['columna'].mean(), inplace=True)    # Promedio
+    df['columna'].fillna(df['columna'].median(), inplace=True)  # Mediana (mejor si hay outliers)
+    df['columna'].fillna(df['columna'].mode()[0], inplace=True) # Moda (categóricas)
+    
+    # Opción 3: Forward/Backward fill (datos temporales)
+    df['columna'].fillna(method='ffill', inplace=True)  # Toma valor anterior
+    df['columna'].fillna(method='bfill', inplace=True)  # Toma valor siguiente
+
+    ¿QUÉ MÉTODO DE IMPUTACIÓN USAR?
+    - MEDIA: Para datos normalmente distribuidos sin outliers
+    - MEDIANA: Para datos con outliers (más robusta)
+    - MODA: Para datos categóricos
+    - FORWARD FILL: Para series temporales
+    - VALOR CONSTANTE: Cuando el nulo tiene un significado (ej: 0 = no aplica)
+
+PASO 3.4: Estandarizar categorías
+----------------------------------
+    # Convertir a minúsculas y eliminar espacios
+    df['ciudad'] = df['ciudad'].str.lower().str.strip()
+    
+    # Reemplazar valores específicos
+    df['ciudad'] = df['ciudad'].replace({
+        'buenos aires': 'caba',
+        'capital federal': 'caba',
+        'bsas': 'caba'
+    })
+
+================================================================================
+FASE 4: TRANSFORMACIÓN DE DATOS
+================================================================================
+
+PASO 4.1: Convertir tipos de datos
+-----------------------------------
+    # String a numérico (precios con formato "$1,234.56")
+    df['precio'] = (
+        df['precio']
+        .str.replace('$', '', regex=False)
+        .str.replace(',', '', regex=False)
+        .astype(float)
+    )
+    
+    # String a fecha
+    df['fecha'] = pd.to_datetime(df['fecha'], format='%Y-%m-%d')
+    
+    # Numérico a categoría
+    df['categoria'] = df['categoria'].astype('category')
+
+    BENEFICIOS DE TIPOS CORRECTOS:
+    - Operaciones matemáticas funcionan
+    - Menos uso de memoria
+    - Funciones de fecha/hora disponibles
+    - Mejor rendimiento en agrupaciones
+
+PASO 4.2: Crear nuevas columnas derivadas
+------------------------------------------
+    # De fechas
+    df['año'] = df['fecha'].dt.year
+    df['mes'] = df['fecha'].dt.month
+    df['dia_semana'] = df['fecha'].dt.day_name()
+    
+    # Cálculos
+    df['precio_por_m2'] = df['precio'] / df['metros_cuadrados']
+    df['ganancia'] = df['ventas'] - df['costos']
+    
+    # Categorizaciones
+    df['rango_edad'] = pd.cut(df['edad'], bins=[0, 18, 35, 55, 100], 
+                              labels=['Joven', 'Adulto', 'Maduro', 'Senior'])
+    
+    # Flags binarios
+    df['es_premium'] = (df['precio'] > df['precio'].quantile(0.9)).astype(int)
+
+PASO 4.3: Manejo de outliers
+-----------------------------
+    # Detectar outliers con IQR (Rango Intercuartílico)
+    Q1 = df['precio'].quantile(0.25)
+    Q3 = df['precio'].quantile(0.75)
+    IQR = Q3 - Q1
+    outliers = df[(df['precio'] < Q1 - 1.5*IQR) | (df['precio'] > Q3 + 1.5*IQR)]
+    
+    # Detectar por percentiles
+    outliers = df[df['precio'] > df['precio'].quantile(0.99)]
+
+    ¿QUÉ HACER CON OUTLIERS?
+    
+    OPCIÓN 1: Eliminarlos (si son errores de datos)
+        df = df[df['precio'] < df['precio'].quantile(0.99)]
+    
+    OPCIÓN 2: Capping (si son valores válidos pero extremos)
+        tope = df['precio'].quantile(0.99)
+        df['precio'] = df['precio'].clip(upper=tope)
+    
+    OPCIÓN 3: Mantenerlos (si son casos de negocio legítimos)
+        # Documentar que existen y analizar por separado
+    
+    OPCIÓN 4: Transformar (escala logarítmica)
+        df['log_precio'] = np.log1p(df['precio'])
+
+================================================================================
+FASE 5: VALIDACIÓN FINAL
+================================================================================
+
+PASO 5.1: Verificar que la limpieza funcionó
+---------------------------------------------
+    # Re-ejecutar los checks de la Fase 2
+    print("Nulos restantes:")
+    print(df.isnull().sum())
+    
+    print("\nDuplicados restantes:")
+    print(df.duplicated().sum())
+    
+    print("\nTipos de datos:")
+    print(df.dtypes)
+
+PASO 5.2: Verificar integridad de datos
+----------------------------------------
+    # Rangos válidos
+    assert df['precio'].min() > 0, "Error: Hay precios <= 0"
+    assert df['edad'].max() < 120, "Error: Edades imposibles"
+    
+    # Cantidad de registros dentro de lo esperado
+    print(f"Registros finales: {len(df):,}")
+    print(f"Se eliminaron: {registros_originales - len(df):,} registros")
+
+PASO 5.3: Documentar los cambios
+---------------------------------
+    # Crear un log de todas las transformaciones
+    """
+    LOG DE LIMPIEZA - Dataset: listings.csv
+    Fecha: 2026-02-03
+    
+    1. Eliminadas 12 columnas irrelevantes (URLs, metadata)
+    2. Convertido precio de string a float
+    3. Eliminados 45 registros con precio <= 0
+    4. Imputados 230 nulos en 'rating' con mediana
+    5. Estandarizados nombres de barrios (minúsculas)
+    6. Filtrados outliers (top 5% de precios) para visualizaciones
+    
+    Registros: 25,000 → 24,955 (0.2% eliminado)
+    """
+
+================================================================================
+TIPS Y BUENAS PRÁCTICAS
+================================================================================
+
+1. SIEMPRE trabajá sobre una COPIA del dataframe
+   df_clean = df.copy()
+
+2. Hacé la limpieza en ORDEN (primero eliminar, después imputar)
+
+3. Documentá TODO lo que hagas y por qué
+
+4. Usá MEDIANA en lugar de MEDIA cuando hay outliers
+
+5. Verificá el impacto de cada limpieza en el conteo de registros
+
+6. Creá funciones reutilizables para limpieza
+   def limpiar_precio(serie):
+       return serie.str.replace('$', '').str.replace(',', '').astype(float)
+
+7. Guardá el dataset limpio en un archivo separado
+   df.to_csv('datos_limpios.csv', index=False)
+
+8. Si trabajás con múltiples archivos, asegurate que compartan
+   los mismos registros después de la limpieza (hacer JOINs seguros)
+
+================================================================================
+CHECKLIST RÁPIDO (para copiar y usar en cada proyecto)
+================================================================================
+
+EXPLORACIÓN:
+[ ] shape, head, tail, dtypes
+[ ] describe()
+[ ] value_counts() de categóricas
+
+CALIDAD:
+[ ] Nulos detectados y documentados
+[ ] Duplicados detectados
+[ ] Valores fuera de rango identificados
+
+LIMPIEZA:
+[ ] Columnas irrelevantes eliminadas
+[ ] Duplicados eliminados/manejados
+[ ] Nulos imputados o filas eliminadas
+[ ] Categorías estandarizadas
+
+TRANSFORMACIÓN:
+[ ] Tipos de datos correctos
+[ ] Columnas derivadas creadas
+[ ] Outliers manejados
+
+VALIDACIÓN:
+[ ] Checks de integridad pasados
+[ ] Conteo final documentado
+[ ] Log de cambios creado
+

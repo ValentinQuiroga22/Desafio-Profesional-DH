@@ -1,0 +1,21 @@
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Large datasets
+calendar.csv
+listings.csv
+reviews.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
