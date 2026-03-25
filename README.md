@@ -38,17 +38,18 @@ Proyecto DH/
 ├── superhost.csv               ← Comparativa Superhost vs No-Superhost (2 filas)
 ├── precio_por_rating.csv       ← Precio mediano por rango de calificación (5 filas)
 ├── precio_vs_rating.csv        ← Muestra de 3.000 listings para scatter plot
+├── rentabilidad_habitaciones.csv ← Rentabilidad por cantidad de habitaciones (5 filas)
 │
 └── Dashboard_Airbnb_BuenosAires.pbix  ← Dashboard interactivo Power BI
 ```
 
 ---
 
-##  Proceso de Análisis (Bitácora)
+##  Proceso de Análisis
 
 ### Fase 1 — Carga de Datos
 - `listings.csv`: `pd.read_csv()` con `encoding='utf-8'`, `low_memory=False`
-- `calendar.csv`: carga con `usecols` para seleccionar solo las 4 columnas necesarias y ahorrar memoria
+- `calendar.csv`: carga con `usecols` para seleccionar solo las 4 columnas necesarias
 - `reviews.csv`: carga completa con `parse_dates=['date']`
 
 ### Fase 2 — Exploración Inicial
@@ -131,7 +132,24 @@ Agrupación por `room_type` calculando métricas de precio, ocupación e ingreso
 #### Análisis 4: Superhost vs No-Superhost
 Comparación de las mismas métricas entre `host_is_superhost == True` y `== False`.
 
-#### Análisis 5: Precio vs Valoraciones
+#### Análisis 5: Rentabilidad por tamaño de propiedad
+```python
+# Filtrado a Entire home/apt, agrupado por bedrooms
+rentabilidad_habitaciones = (
+    df[df['room_type'] == 'Entire home/apt']
+    .groupby('bedrooms')
+    .agg(
+        precio_mediana   = ('price', 'median'),
+        ocupacion_media  = ('tasa_ocupacion', 'mean'),
+        ingreso_mensual  = ('ingreso_mensual_est', 'median'),
+        cantidad_listings= ('price', 'count')
+    )
+    .query('cantidad_listings >= 50')
+)
+
+```
+
+#### Análisis 6: Precio vs Valoraciones
 ```python
 # Correlación de Pearson
 correlaciones = df.dropna(subset=['review_scores_rating'])\
@@ -146,6 +164,7 @@ df.to_csv('airbnb_limpio.csv', index=False, encoding='utf-8-sig')
 rentabilidad_barrio.reset_index().to_csv('rentabilidad_barrio.csv', ...)
 tipo_propiedad.reset_index().to_csv('tipo_propiedad.csv', ...)
 superhost.reset_index().to_csv('superhost.csv', ...)
+rentabilidad_habitaciones.to_csv('rentabilidad_habitaciones.csv', ...)
 ```
 **Nota:** Se usa `encoding='utf-8-sig'` (UTF-8 con BOM) para que Power BI interprete
 correctamente tildes y caracteres especiales como ñ.
@@ -179,6 +198,7 @@ El archivo `Dashboard_Airbnb_BuenosAires.pbix` contiene 3 páginas:
 | Mejor barrio | Colegiales: mismo ingreso que Palermo ($23.910/mes) con menor inversión inicial |
 | Mejor tipo | Entire home/apt: 2.5x más que Private room ($25.362 vs $10.157/mes) |
 | Superhost | +16.6% de ingreso mensual vs no-superhost, gracias a precios 17% mayores |
+| Mejor tamaño | 1 habitación: $24.097/mes con la misma ocupación (40%) que todos los tamaños |
 | Precio-Rating | Correlación = 0.012: precio y calificación son variables independientes |
 
 ---
